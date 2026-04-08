@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Gibbs Simulation</title>
+
+<style>
+body {
+    background: black;
+    color: white;
+    text-align: center;
+    font-family: Arial;
+}
+canvas {
+    border: 1px solid #444;
+    margin: 10px;
+}
+.controls {
+    margin: 15px;
+}
+</style>
+</head>
+
+<body>
+
+<h2>Gibbs Ensemble Simulation</h2>
+
+<div class="controls">
+Temperature <input type="range" id="temp" min="0.5" max="3" step="0.1" value="2">
+Particles <input type="range" id="particles" min="20" max="150" step="10" value="80">
+Speed <input type="range" id="speed" min="0.2" max="2" step="0.1" value="1">
+
+<br><br>
+Ensemble:
+<select id="ensemble">
+<option value="micro">Microcanonical</option>
+<option value="canonical">Canonical</option>
+<option value="grand">Grand Canonical</option>
+</select>
+
+<h3 id="state">State: Non-Equilibrium</h3>
+</div>
+
+<canvas id="A" width="400" height="400"></canvas>
+<canvas id="B" width="400" height="400"></canvas>
+
+<script>
+
+let n = 80;
+let x1=[], y1=[], vx1=[], vy1=[];
+let x2=[], y2=[], vx2=[], vy2=[];
+let energyA=[], energyB=[];
+
+function init(n){
+    x1 = Array.from({length:n},()=>Math.random());
+    y1 = Array.from({length:n},()=>Math.random());
+    x2 = Array.from({length:n},()=>Math.random()*0.3);
+    y2 = Array.from({length:n},()=>Math.random()*0.3);
+
+    vx1 = Array.from({length:n},()=> (Math.random()-0.5)*0.04);
+    vy1 = Array.from({length:n},()=> (Math.random()-0.5)*0.04);
+    vx2 = Array.from({length:n},()=> (Math.random()-0.5)*0.01);
+    vy2 = Array.from({length:n},()=> (Math.random()-0.5)*0.01);
+}
+
+init(n);
+
+let ctxA = document.getElementById("A").getContext("2d");
+let ctxB = document.getElementById("B").getContext("2d");
+
+function draw(ctx,x,y,color){
+    ctx.fillStyle="rgba(0,0,0,0.2)";
+    ctx.fillRect(0,0,400,400);
+
+    for(let i=0;i<x.length;i++){
+        ctx.beginPath();
+        ctx.arc(x[i]*400, y[i]*400, 3, 0, 2*Math.PI);
+        ctx.fillStyle=color;
+        ctx.fill();
+    }
+}
+
+function variance(arr){
+    let mean = arr.reduce((a,b)=>a+b)/arr.length;
+    return arr.reduce((a,b)=>a+(b-mean)*(b-mean),0)/arr.length;
+}
+
+function avg(arr){
+    return arr.reduce((a,b)=>a+b)/arr.length;
+}
+
+function detect(){
+    if(energyA.length < 15) return "Non-Equilibrium";
+
+    let recentA = energyA.slice(-10);
+    let recentB = energyB.slice(-10);
+
+    let varA = variance(recentA);
+    let varB = variance(recentB);
+
+    if(varA < 0.0005 && varB < 0.0005){
+        return "Equilibrium";
+    }
+    return "Transition";
+}
+
+function update(){
+
+    let temp = parseFloat(document.getElementById("temp").value);
+    let speed = parseFloat(document.getElementById("speed").value);
+    let ensemble = document.getElementById("ensemble").value;
+    let newN = parseInt(document.getElementById("particles").value);
+
+    if(newN !== n){
+        n = newN;
+        init(n);
+    }
+
+    for(let i=0;i<n;i++){
+        x1[i]=(x1[i]+vx1[i]*speed)%1;
+        y1[i]=(y1[i]+vy1[i]*speed)%1;
+        x2[i]=(x2[i]+vx2[i]*speed)%1;
+        y2[i]=(y2[i]+vy2[i]*speed)%1;
+    }
+
+    if(ensemble==="canonical"){
+        for(let i=0;i<n;i++){
+            vx1[i]*=temp;
+            vy1[i]*=temp;
+            vx2[i]*=temp;
+            vy2[i]*=temp;
+        }
+    }
+
+    if(ensemble==="grand"){
+        if(Math.random()<0.05 && n>20){
+            x1.pop(); y1.pop(); vx1.pop(); vy1.pop();
+            x2.pop(); y2.pop(); vx2.pop(); vy2.pop();
+            n--;
+        }
+        if(Math.random()<0.05 && n<150){
+            x1.push(Math.random());
+            y1.push(Math.random());
+            vx1.push((Math.random()-0.5)*0.04);
+            vy1.push((Math.random()-0.5)*0.04);
+
+            x2.push(Math.random());
+            y2.push(Math.random());
+            vx2.push((Math.random()-0.5)*0.01);
+            vy2.push((Math.random()-0.5)*0.01);
+            n++;
+        }
+    }
+
+    for(let i=0;i<n;i++){
+        if(Math.random()<0.05){
+            let tempvx = vx1[i];
+            let tempvy = vy1[i];
+
+            vx1[i] = vx2[i];
+            vy1[i] = vy2[i];
+
+            vx2[i] = tempvx;
+            vy2[i] = tempvy;
+        }
+    }
+
+    let e1 = vx1.map((v,i)=>v*v + vy1[i]*vy1[i]);
+    let e2 = vx2.map((v,i)=>v*v + vy2[i]*vy2[i]);
+
+    energyA.push(avg(e1));
+    energyB.push(avg(e2));
+
+    let state = detect();
+    document.getElementById("state").innerText = "State: " + state;
+
+    draw(ctxA,x1,y1,"cyan");
+    draw(ctxB,x2,y2,"orange");
+
+    requestAnimationFrame(update);
+}
+
+update();
+
+</script>
+
+</body>
+</html>
